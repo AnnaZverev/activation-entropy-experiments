@@ -1,4 +1,6 @@
-# Python 3.12, Windows CPU import check only. Historical training environment unknown.
+# Import check only, 2026-12-14. Windows x86-64, CPython 3.12.10, CPU.
+# Direct dependencies only. No training was performed in this check.
+# For the archived runs and the standard-library verification, see PROTOCOL.md.
 matplotlib==3.11.2
 numpy==2.5.2
 opencv-python-headless==5.0.0.93
