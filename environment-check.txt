@@ -1,0 +1,9 @@
+# Python 3.12, Windows CPU import check only. Historical training environment unknown.
+matplotlib==3.11.2
+numpy==2.5.2
+opencv-python-headless==5.0.0.93
+pillow==12.3.0
+scikit-learn==1.9.1
+scipy==1.18.1
+torch==2.5.1+cpu
+torchvision==0.20.1+cpu

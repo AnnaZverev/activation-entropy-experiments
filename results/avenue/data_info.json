@@ -1,0 +1,56 @@
+{
+ "fit": {
+  "clips_per_class": 400,
+  "available_normal": 3202,
+  "available_anomalous": 520,
+  "videos": [
+   "train_01.avi",
+   "train_03.avi",
+   "train_05.avi",
+   "train_07.avi",
+   "train_09.avi",
+   "train_11.avi",
+   "train_13.avi",
+   "train_15.avi",
+   "test_01.avi",
+   "test_03.avi",
+   "test_05.avi",
+   "test_07.avi",
+   "test_09.avi",
+   "test_11.avi",
+   "test_13.avi",
+   "test_15.avi",
+   "test_17.avi",
+   "test_19.avi",
+   "test_21.avi"
+  ]
+ },
+ "eval": {
+  "clips_per_class": 200,
+  "available_normal": 3236,
+  "available_anomalous": 393,
+  "videos": [
+   "train_02.avi",
+   "train_04.avi",
+   "train_06.avi",
+   "train_08.avi",
+   "train_10.avi",
+   "train_12.avi",
+   "train_14.avi",
+   "train_16.avi",
+   "test_02.avi",
+   "test_04.avi",
+   "test_06.avi",
+   "test_08.avi",
+   "test_10.avi",
+   "test_12.avi",
+   "test_14.avi",
+   "test_16.avi",
+   "test_18.avi",
+   "test_20.avi"
+  ]
+ },
+ "T": 15,
+ "stride": 4,
+ "rule": "0: нет аномальных кадров; 1: не меньше половины"
+}

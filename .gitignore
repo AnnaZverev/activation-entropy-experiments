@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+*.zip
+*.tar.gz
+/data/
+/vad_data/
+/vad_work/
+/entropy_experiment_results/
+/real_video_results/
+/runs/
+.ipynb_checkpoints/

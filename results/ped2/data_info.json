@@ -1,0 +1,47 @@
+{
+ "fit": {
+  "clips_per_class": 194,
+  "available_normal": 318,
+  "available_anomalous": 194,
+  "videos": [
+   "Train001",
+   "Train003",
+   "Train005",
+   "Train007",
+   "Train009",
+   "Train011",
+   "Train013",
+   "Train015",
+   "Test001",
+   "Test003",
+   "Test005",
+   "Test007",
+   "Test009",
+   "Test011"
+  ]
+ },
+ "eval": {
+  "clips_per_class": 192,
+  "available_normal": 334,
+  "available_anomalous": 192,
+  "videos": [
+   "Train002",
+   "Train004",
+   "Train006",
+   "Train008",
+   "Train010",
+   "Train012",
+   "Train014",
+   "Train016",
+   "Test002",
+   "Test004",
+   "Test006",
+   "Test008",
+   "Test010",
+   "Test012"
+  ]
+ },
+ "T": 15,
+ "stride": 4,
+ "rule": "0: нет аномальных кадров; 1: не меньше половины"
+}
