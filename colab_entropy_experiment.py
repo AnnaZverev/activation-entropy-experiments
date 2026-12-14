@@ -357,12 +357,6 @@ def main():
               f"UG LSTM случ. {np.mean(lstm_r):+.2f}, обуч. {np.mean(lstm_t):+.2f}, "
               f"AUC обуч. {np.mean(cs['runs']['lstm/trained']['auc']):.3f}", flush=True)
     np.savez_compressed(os.path.join(args.out, "main_clips.npz"), **per_clip)
-    import platform
-    from importlib.metadata import distributions
-    meta = {"python": platform.python_version(), "torch": torch.__version__, "cuda": torch.version.cuda,
-            "device": str(device), "packages": {x.metadata["Name"]: x.version for x in distributions()}}
-    with open(os.path.join(args.out, "environment.json"), "w", encoding="utf-8") as fh:
-        json.dump(meta, fh, indent=2, sort_keys=True)
     write_csv(os.path.join(args.out, "main_runs.csv"), rows)
 
     # ---------------- эксперимент 2 ----------------
@@ -408,11 +402,50 @@ def main():
         json.dump(summary, f, ensure_ascii=False, indent=1)
     write_table(os.path.join(args.out, "table_main.tex"), summary)
     make_figure(os.path.join(args.out, "entropy_experiment.png"), summary, rows, td_rows, sc_rows, log2Td)
+    save_environment(args.out, device)
 
     print()
     print("Нарушений полосы у ограниченных модуляторов (должно быть 0):", summary["violations_bounded"])
     shutil.make_archive(args.out, "zip", args.out)
     print(f"Готово. Результаты: {args.out}/ и {args.out}.zip")
+
+
+def save_environment(out, device):
+    """Фиксирует версии в процессе опыта. Скрипт можно запускать отдельным файлом."""
+    import platform
+    import re
+    import sys
+    from importlib.metadata import distributions
+
+    # Одинаковые имена из системного каталога и каталога Python встречаются в Colab.
+    # Храним первую запись и все варианты в порядке обнаружения, включая равные версии.
+    records = {}
+    for dist in distributions():
+        name = dist.metadata.get("Name")
+        if name:
+            key = re.sub(r"[-_.]+", "-", name).lower()
+            records.setdefault(key, []).append({"name": name, "version": dist.version})
+    packages = {items[0]["name"]: items[0]["version"] for items in records.values()}
+    duplicates = {key: items for key, items in records.items() if len(items) > 1}
+
+    # Метаданные дистрибутива и версия загруженного модуля могут различаться,
+    # в частности несколько вариантов OpenCV предоставляют один и тот же cv2.
+    imported = {}
+    for name in ("numpy", "torch", "torchvision", "PIL", "sklearn", "scipy", "cv2", "matplotlib"):
+        module = sys.modules.get(name)
+        if module is not None:
+            version = getattr(module, "__version__", None)
+            imported[name] = str(version) if version is not None else None
+    cuda = str(device).split(":")[0] == "cuda"
+    meta = {
+        "python": platform.python_version(), "torch": str(torch.__version__), "cuda": torch.version.cuda,
+        "device": str(device), "gpu": torch.cuda.get_device_name(device) if cuda else None,
+        "cudnn": torch.backends.cudnn.version() if cuda else None,
+        "packages": packages, "duplicate_distributions": duplicates, "imported_modules": imported,
+    }
+    with open(os.path.join(out, "environment.json"), "w", encoding="utf-8") as fh:
+        json.dump(meta, fh, ensure_ascii=False, indent=2, sort_keys=True)
+        fh.write("\n")
 
 
 def write_csv(path, rows):
