@@ -23,7 +23,9 @@
    "test_17.avi",
    "test_19.avi",
    "test_21.avi"
-  ]
+  ],
+  "clips_used": 800,
+  "anomalous_used": 400
  },
  "eval": {
   "clips_per_class": 200,
@@ -48,7 +50,9 @@
    "test_16.avi",
    "test_18.avi",
    "test_20.avi"
-  ]
+  ],
+  "clips_used": 400,
+  "anomalous_used": 200
  },
  "T": 15,
  "stride": 4,

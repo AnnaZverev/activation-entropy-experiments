@@ -1,0 +1,145 @@
+{
+  "git_commit": "e05e11c7f7e4864629e7bea760cc8cb2f66d4c7b",
+  "python": "3.13.18 (main, Oct 26 2026, 15:28:15) [GCC 13.3.0]",
+  "os": "Linux-6.6.159+-x86_64-with-glibc2.39",
+  "torch": "2.14.1+cu130",
+  "torch_cuda": "13.0",
+  "cudnn": 92900,
+  "gpu": "name, driver_version, memory.total [MiB]\nTesla T4, 580.82.07, 15360 MiB",
+  "capability": [
+    7,
+    5
+  ],
+  "gpu_name": "Tesla T4",
+  "cudnn_benchmark": false,
+  "cudnn_deterministic": false,
+  "deterministic_algorithms": false,
+  "cuda_tf32": false,
+  "cudnn_tf32": true,
+  "float32_matmul_precision": "highest",
+  "protocol": {
+    "T": 15,
+    "d": 768,
+    "epochs": 20,
+    "numpy_seed": 2026,
+    "random_seeds": [
+      0,
+      1,
+      2
+    ],
+    "trained_seeds": [
+      0,
+      1
+    ],
+    "scale_random_seeds": [
+      0
+    ],
+    "torch_seed": "1000 * seed + 17",
+    "permutation_seed": "seed"
+  },
+  "code_sha256": {
+    "colab_entropy_experiment.py": "8973aaa12208fc7f1a97b7138c9d49571d7b3294d0d6799876043d24c1e63218",
+    "colab_entropy_real_video.py": "99801bde4e0ff1d71695c00f4c9c1ce76b979fae5d1383b1342bb6fb2b36322d"
+  },
+  "weights_sha256": {
+    "vit_b_16-c867db91.pth": "c867db91d3e12c6cbadabb610d73c24a546bf82d8c03a9fea34f43a712ddb0e9",
+    "mobilenet_v2-b0353104.pth": "b03531047ffacf1e2488318dcd2aba1126cde36e3bfe1aa5cb07700aeeee9889"
+  },
+  "series": {
+    "cifar10": {
+      "session": 1,
+      "calculation_started_utc": "2026-12-14T11:11:06+00:00",
+      "calculation_finished_utc": "2026-12-14T11:36:26+00:00",
+      "returncode": 0,
+      "argv_relative": [
+        "python",
+        "-u",
+        "colab_entropy_experiment.py",
+        "--data",
+        "data",
+        "--out",
+        "runs/cifar10"
+      ],
+      "inputs": {
+        "test_batch": {
+          "bytes": 31035526,
+          "sha256": "f53d8d457504f7cff4ea9e021afcf0e0ad8e24a91f3fc42091b8adef61157831",
+          "md5": "40351d587109b95175f43aff81a1287e"
+        },
+        "cifar-10-python.tar.gz": {
+          "bytes": 170498071,
+          "sha256": "6d958be074577803d12ecdefd02955f39262c83c16fe9348329d7fe0b5c001ce"
+        }
+      }
+    },
+    "ped2": {
+      "session": 2,
+      "calculation_started_utc": "2026-12-14T13:16:03+00:00",
+      "calculation_finished_utc": "2026-12-14T13:31:59+00:00",
+      "returncode": 0,
+      "argv_relative": [
+        "python",
+        "-u",
+        "colab_entropy_real_video.py",
+        "--dataset",
+        "ped2",
+        "--stride",
+        "4",
+        "--n_fit",
+        "800",
+        "--n_eval",
+        "400",
+        "--cache",
+        "vad_data",
+        "--work",
+        "vad_work/ped2",
+        "--out",
+        "runs/video"
+      ],
+      "inputs": {
+        "UCSD_Anomaly_Dataset.tar.gz": {
+          "source": "http://www.svcl.ucsd.edu/projects/anomaly/UCSD_Anomaly_Dataset.tar.gz",
+          "bytes": 740306953,
+          "sha256": "2329af326951f5097fdd114c50e853957d3e569493a49d22fc082a9fd791915b"
+        }
+      }
+    },
+    "avenue": {
+      "session": 1,
+      "calculation_started_utc": "2026-12-14T11:36:28+00:00",
+      "calculation_finished_utc": "2026-12-14T12:01:50+00:00",
+      "returncode": 0,
+      "argv_relative": [
+        "python",
+        "-u",
+        "colab_entropy_real_video.py",
+        "--dataset",
+        "avenue",
+        "--stride",
+        "4",
+        "--n_fit",
+        "800",
+        "--n_eval",
+        "400",
+        "--cache",
+        "vad_data",
+        "--work",
+        "vad_work/avenue",
+        "--out",
+        "runs/video"
+      ],
+      "inputs": {
+        "Avenue_Dataset.zip": {
+          "source": "https://www.cse.cuhk.edu.hk/leojia/projects/detectabnormal/Avenue_Dataset.zip",
+          "bytes": 813227845,
+          "sha256": "fc9cb8432a11ca79c18aa180c72524011411b69d3b0ff27c8816e41c0de61531"
+        },
+        "ground_truth_demo.zip": {
+          "source": "https://www.cse.cuhk.edu.hk/leojia/projects/detectabnormal/ground_truth_demo.zip",
+          "bytes": 931269,
+          "sha256": "60fec1728ec8f73a58aad3aeb5729d70a805a47e0b8eb4bf91ab67ef06386d77"
+        }
+      }
+    }
+  }
+}

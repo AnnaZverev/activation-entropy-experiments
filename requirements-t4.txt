@@ -1,0 +1,12 @@
+# Direct dependencies for a compatible Python 3.13 / CUDA 13.0 environment.
+# CUDA builds of torch and torchvision must be available to pip.
+# The complete observed inventory is in environment/packages-before.txt.
+torch==2.14.1+cu130
+torchvision==0.29.1+cu130
+numpy==2.4.6
+scipy==1.16.3
+Pillow==13.0.0
+scikit-learn==1.6.1
+matplotlib==3.10.0
+# One candidate providing cv2 4.14.0. The installed provider was ambiguous.
+opencv-contrib-python==4.14.0.94

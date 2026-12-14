@@ -1,23 +1,20 @@
-"""Verify the frozen archives and reproduce tables 2–6 without training."""
+"""Verify the T4 results and rebuild tables 2–6 and plot coordinates without training."""
 import argparse
 import csv
 import hashlib
 import json
 import math
+import re
 from pathlib import Path
 
 from experiment_tables import (
-    BAND, CIFAR_CUTS, CUTS, MODELS, SCALES, VIDEO_CUTS, cut_rows, render_tables, scale_means,
+    BAND, CIFAR_CUTS, SCALES, VIDEO_CUTS, cut_rows, render_tables, scale_means,
+    figure_coordinates,
 )
+from validate_clips import SEEDS, check_main, require
 
 ROOT = Path(__file__).resolve().parent
-BOUNDED = {"lstm", "gru", "rnn_tanh"}
-SEEDS = {"random": ("0", "1", "2"), "trained": ("0", "1")}
-
-
-def require(ok, label):
-    if not ok:
-        raise ValueError(label)
+COUNTS = {"cifar10": (600, 200), "ped2": (388, 384), "avenue": (800, 400)}
 
 
 def rows(path):
@@ -25,34 +22,105 @@ def rows(path):
         return list(csv.DictReader(stream))
 
 
-def check_main(ds, info, main):
-    require((info["T"], info["d"], info["epochs"]) == (15, 768, 20), f"{ds}: protocol")
-    require(set(info["cuts"]) == set(CUTS), f"{ds}: cuts")
-    require(abs(info["band_bits"] - 0.5 / math.log(2)) < 1e-9, f"{ds}: archive bound")
-    index = {(x["cut"], x["kind"], x["state"], x["seed"]): x for x in main}
-    expected = {(c, k, st, seed) for c in CUTS for k in MODELS
-                for st, seeds in SEEDS.items() for seed in seeds}
-    require(len(main) == len(expected) and index.keys() == expected, f"{ds}: main runs")
-    bounded = []
-    for (cut, kind, state, seed), x in index.items():
-        item = info["cuts"][cut]
-        run = item["runs"][f"{kind}/{state}"]
-        label = f"{ds}/{cut}/{kind}/{state}/{seed}"
-        require(x.get("dataset", ds) == ds, label)
-        require(abs(float(x["H_out"]) - float(x["H_E"]) - float(x["UG"])) < 0.00016, label)
-        require(float(x["H_E"]) == round(item["H_E_mean"], 4), label)
-        for col in ("delta_max", "delta_mean", "UG", "auc", "inside"):
-            require(len(run[col]) == len(SEEDS[state]), f"{label}: {col} count")
-            field = "share_inside_interval" if col == "inside" else col
-            require(float(x[field]) == round(run[col][int(seed)], 4), f"{label}: {col}")
-        if kind in BOUNDED:
-            bounded.append(run["delta_max"][int(seed)])
-    require(len(bounded) == 135 and max(bounded) < BAND, f"{ds}: bounded outputs")
-    print(f"\n{ds}: {len(main)} runs, {len(bounded)} bounded, maximum deficit {max(bounded):.4f}")
-    print("cut,H_E,lower_open,upper_closed,UG_random,UG_trained,AUC_trained")
-    for cut, *values in cut_rows(info):
-        print(cut, *(f"{v:.5f}" for v in values), sep=",")
-    return index
+def load(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def check_files():
+    names = {p.relative_to(ROOT).as_posix() for folder in ("environment", "results")
+             for p in (ROOT / folder).rglob("*") if p.is_file() and not p.name.startswith(".")}
+    names.update(("colab_entropy_experiment.py", "colab_entropy_real_video.py"))
+    for line in (ROOT / "SHA256SUMS").read_text(encoding="utf-8").splitlines():
+        digest, name = line.split("  ", 1)
+        require(name in names and sha(ROOT / name) == digest, f"SHA256: {name}")
+        names.remove(name)
+    require(not names, f"Missing checksums: {names}")
+
+
+def normalized(packages):
+    return {re.sub(r"[-_.]+", "-", k).lower(): v for k, v in packages.items()}
+
+
+def check_environment():
+    folder = ROOT / "environment"
+    meta = load(folder / "runs.json")
+    for name in ("colab_entropy_experiment.py", "colab_entropy_real_video.py"):
+        require(sha(ROOT / name) == meta["code_sha256"][name], name)
+    packages = normalized(load(folder / "packages-before.json"))
+    lines = (folder / "packages-before.txt").read_text(encoding="utf-8").splitlines()
+    require(len(packages) == len(lines) == 722 and
+            packages == normalized(dict(s.split("==", 1) for s in lines)), "pip")
+    aliases = {"PIL": "pillow", "sklearn": "scikit-learn", "numpy": "numpy",
+               "scipy": "scipy", "torch": "torch", "torchvision": "torchvision",
+               "matplotlib": "matplotlib"}
+    for ds in COUNTS:
+        env = load(ROOT / "results" / ds / "environment.json")
+        require(env["device"] == "cuda" and env["gpu"] == meta["gpu_name"] == "Tesla T4" and
+                env["python"] == meta["python"].split()[0] and env["torch"] == meta["torch"] and
+                env["cuda"] == meta["torch_cuda"] and env["cudnn"] == meta["cudnn"] and
+                meta["series"][ds]["returncode"] == 0, f"{ds}: runtime")
+        require(normalized(env["packages"]) == packages, f"{ds}: packages")
+        for key, entries in env["duplicate_distributions"].items():
+            require(len(entries) >= 2 and entries[0]["version"] == packages[key], f"{ds}: {key}")
+        modules = {name: packages[dist] for name, dist in aliases.items()}
+        if ds == "avenue":
+            modules["cv2"] = "4.14.0"  # Three installed distributions provide the same import.
+        require(env["imported_modules"] == modules, f"{ds}: imports")
+    print(f"OK: both experiment scripts, three environments, {len(packages)} Python packages.")
+
+
+def check_inputs(ds, folder, info):
+    specs = load(folder / "clip_specs.json")
+    groups = ("train" if ds == "cifar10" else "fit", "eval")
+    require(set(specs) == set(groups), ds)
+    for group, n in zip(groups, COUNTS[ds]):
+        clips = specs[group]
+        require(len(clips) == n and all(len(x) == 3 and x[2] in (0, 1) for x in clips)
+                and sum(x[2] for x in clips) == n // 2, f"{ds}/{group}: class counts")
+    if ds == "cifar10":
+        require((info["n_train"], info["n_test"]) == COUNTS[ds], ds)
+        for group, start in zip(groups, (0, 5000)):
+            pool = range(start, start + 5000)
+            clips = specs[group]
+            require(len({x[0] for x in clips}) == len(clips) and
+                    all(b in pool and q in pool and b != q for b, q, _ in clips), f"{ds}/{group}: pool")
+    else:
+        split = load(folder / "data_info.json")
+        require((split["T"], split["stride"]) == (15, 4), ds)
+        names = ([f"Train{i:03}" for i in range(1, 17)] + [f"Test{i:03}" for i in range(1, 13)]
+                 if ds == "ped2" else
+                 [f"train_{i:02}.avi" for i in range(1, 17)] + [f"test_{i:02}.avi" for i in range(1, 22)])
+        for i, group in enumerate(groups):
+            part, clips = split[group], specs[group]
+            # There are 16 Train videos in both datasets, so parity restarts at Test.
+            require(part["videos"] == names[i::2], f"{ds}/{group}: video split")
+            count = min(part["available_normal"], part["available_anomalous"], (400, 200)[i])
+            require(count == part["clips_per_class"] == info[f"clips_per_class_{group}"]
+                    == part["anomalous_used"] and part["clips_used"] == len(clips) == count * 2,
+                    f"{ds}/{group}: totals")
+            require(len({(v, s) for v, s, _ in clips}) == len(clips) and
+                    all(v in part["videos"] and s >= 0 and s % 4 == 0 and
+                        (not y or v.lower().startswith("test")) for v, s, y in clips),
+                    f"{ds}/{group}: clips")
+    return [x[2] for x in specs["eval"]]
+
+
+def check_td(td, main):
+    keys = {(int(x["T"]), int(x["d"]), x["state"], x["seed"]) for x in td}
+    expected = {(t, d, st, i) for t in (5, 10, 15) for d in (64, 256, 768)
+                for st, seeds in SEEDS.items() for i in seeds}
+    require(len(td) == len(expected) and keys == expected, "td_runs: grid")
+    for x in td:
+        require(0 <= float(x["delta_min"]) <= float(x["delta_mean"])
+                <= float(x["delta_max"]) < BAND and 0 <= float(x["auc"]) <= 1, "td_runs: range")
+        if (x["T"], x["d"]) == ("15", "768"):
+            ref = main["vit_ln", "lstm", x["state"], x["seed"]]
+            require(all(x[k] == ref[k] for k in ("delta_mean", "delta_max", "auc")),
+                    "td_runs: reference configuration")
 
 
 def check_scale(ds, info, scale, main):
@@ -63,6 +131,8 @@ def check_scale(ds, info, scale, main):
     require(len(scale) == len(expected) and keys == expected, f"{ds}: scale runs")
     for x in scale:
         require(x.get("dataset", ds) == ds and 0 <= float(x["auc"]) <= 1, str(x))
+        require(float(x["H_E"]) >= 0 and math.isfinite(float(x["UG"])) and
+                x["sign"] == ("+" if float(x["UG"]) > 0 else "-"), f"{ds}: invalid scale value")
         if float(x["c"]) == 1:
             ref = main[x["cut"], "lstm", x["state"], x["seed"]]
             for k in ("H_E", "UG", "auc"):
@@ -74,60 +144,49 @@ def check_scale(ds, info, scale, main):
     return results
 
 
-def check_inputs(ds, folder, info):
-    if ds == "cifar10":
-        require((info["n_train"], info["n_test"]) == (600, 200), ds)
-        td = rows(folder / "td_runs.csv")
-        keys = {(int(x["T"]), int(x["d"]), x["state"], x["seed"]) for x in td}
-        expected = {(t, d, st, i) for t in (5, 10, 15) for d in (64, 256, 768)
-                    for st, seeds in SEEDS.items() for i in seeds}
-        require(len(td) == len(expected) and keys == expected, "td_runs: grid")
-        require(all(0 <= float(x["delta_min"]) <= float(x["delta_mean"])
-                    <= float(x["delta_max"]) < BAND for x in td), "td_runs: range")
-        return len(td)
-
-    split = json.loads((folder / "data_info.json").read_text(encoding="utf-8"))
-    require((split["T"], split["stride"]) == (15, 4), ds)
-    require(set(split["fit"]["videos"]).isdisjoint(split["eval"]["videos"]), ds)
-    for group, cap in (("fit", 400), ("eval", 200)):
-        part = split[group]
-        count = min(part["available_normal"], part["available_anomalous"], cap)
-        require(count == part["clips_per_class"] == info[f"clips_per_class_{group}"], ds)
-    return 0
-
-
-def check(write_tables=False):
-    for line in (ROOT / "SHA256SUMS").read_text(encoding="utf-8").splitlines():
-        digest, name = line.split("  ", 1)
-        require(hashlib.sha256((ROOT / name).read_bytes()).hexdigest() == digest, name)
-    print(f"Bound = {BAND:.8f} bits")
-    summaries, scales = {}, {}
-    total = 0
-    for ds in ("cifar10", "ped2", "avenue"):
-        folder = ROOT / "results" / ds
-        info = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
-        summaries[ds] = info
-        main = check_main(ds, info, rows(folder / "main_runs.csv"))
-        scale = rows(folder / "scale_runs.csv")
-        scales[ds] = check_scale(ds, info, scale, main)
-        total += len(main) + len(scale) + check_inputs(ds, folder, info)
-
-    generated = render_tables(summaries, scales)
-    folder = ROOT / "tables"
-    if write_tables:
+def check_outputs(folder, generated, write):
+    if write:
         folder.mkdir(exist_ok=True)
         for name, text in generated.items():
             (folder / name).write_bytes(text.encode("utf-8"))
     for name, text in generated.items():
         path = folder / name
         require(path.is_file() and path.read_bytes() == text.encode("utf-8"),
-                f"Missing or different file: tables/{name}. Check the inputs and calculation.")
-    print(f"OK: {total} archived records. Historical shares use the wider bound.")
-    print("OK: tables 2-6 match the archived measurements recalculated with the sharp bound.")
+                f"Missing or different file: {folder.name}/{name}. Check the inputs and calculation.")
+
+
+def check(write_tables=False):
+    check_files()
+    check_environment()
+    print(f"Bound = {BAND:.8f} bits")
+    summaries, scales = {}, {}
+    total = 0
+    for ds in COUNTS:
+        folder = ROOT / "results" / ds
+        info = summaries[ds] = load(folder / "summary.json")
+        labels = check_inputs(ds, folder, info)
+        main = check_main(ds, folder, info, rows(folder / "main_runs.csv"), labels)
+        print("cut,H_E,lower_open,upper_closed,UG_random,UG_trained,AUC_trained")
+        for cut, *values in cut_rows(info):
+            print(cut, *(f"{v:.5f}" for v in values), sep=",")
+        scale = rows(folder / "scale_runs.csv")
+        scales[ds] = check_scale(ds, info, scale, main)
+        total += len(main) + len(scale)
+        if ds == "cifar10":
+            td = rows(folder / "td_runs.csv")
+            check_td(td, main)
+            total += len(td)
+    tables = render_tables(summaries, scales)
+    coords = figure_coordinates(summaries["cifar10"], scales["cifar10"])
+    check_outputs(ROOT / "tables", tables, write_tables)
+    check_outputs(ROOT / "figures", coords, write_tables)
+    print(f"\nOK: {total} records, 702 arrays, 221400 per-clip deficits, 132840 for bounded models.")
+    print("OK: tables 2-6 and coordinates for figures 2-3 match the T4 measurements.")
+    print("AUC is checked at run level. Individual classifier scores were not saved.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--write-tables", action="store_true",
-                        help="Regenerate tables/README.md and the five CSV tables after validation.")
+                        help="Regenerate tables and figure coordinates after validating measurements.")
     check(parser.parse_args().write_tables)

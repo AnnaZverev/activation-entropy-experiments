@@ -18,7 +18,9 @@
    "Test007",
    "Test009",
    "Test011"
-  ]
+  ],
+  "clips_used": 388,
+  "anomalous_used": 194
  },
  "eval": {
   "clips_per_class": 192,
@@ -39,7 +41,9 @@
    "Test008",
    "Test010",
    "Test012"
-  ]
+  ],
+  "clips_used": 384,
+  "anomalous_used": 192
  },
  "T": 15,
  "stride": 4,

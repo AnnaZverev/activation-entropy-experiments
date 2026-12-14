@@ -1,4 +1,4 @@
-"""Deterministic tables for the archived experiments. Entry point: verify.py."""
+"""Deterministic tables for the T4 experiments. Entry point: verify.py."""
 import csv
 import io
 import math
@@ -60,7 +60,9 @@ def model_rows(info):
             maxima = [v for run in runs for v in run["delta_max"]]
             outside = sum(v >= BAND for v in maxima)
             auc = mean(v for run in runs for v in run["auc"]) if state == "trained" else None
-            yield (kind, state, min(means), max(means), max(maxima), outside, len(maxima), auc)
+            shares = [v for run in runs for v in run["inside"]]
+            yield (kind, state, min(means), max(means), max(maxima), outside, len(maxima), auc,
+                   min(shares), max(shares))
 
 
 def cut_rows(info):
@@ -90,7 +92,7 @@ def csv_value(x):
 
 def number(x, places=2):
     if x is None:
-        return "—"
+        return ""
     unit = Decimal(1).scaleb(-places)
     return str(Decimal(csv_value(x)).quantize(unit, rounding=ROUND_HALF_EVEN)).replace(".", ",")
 
@@ -105,7 +107,7 @@ def render_tables(summaries, scales):
     doc = [
         "# Энтропия активаций. Таблицы 2–6",
         "",
-        "Все таблицы построены из [архива измерений](../results/) без повторного обучения. "
+        "Все таблицы построены по [измерениям на Tesla T4 от 14 декабря 2026 года](../results/) без повторного обучения. "
         "Проверка из корня репозитория выполняется командой `python verify.py`. "
         "Для повторного создания файлов используйте `python verify.py --write-tables`.",
         "",
@@ -117,7 +119,8 @@ def render_tables(summaries, scales):
         "инициализацию с обеими сериями CSV и использует более точные значения JSON. "
         "При прочих c доступны только `scale_runs.csv` с четырьмя знаками после запятой. "
         "В итоговых CSV сохраняется до 12 знаков. Если значение оказывается точно посередине, "
-        "последнюю цифру выбирают четной. AUC приведена с четырьмя знаками.",
+        "последнюю цифру выбирают четной. AUC приведена с четырьмя знаками. "
+        "[Рисунки и координаты](../figures/README.md) построены по тем же данным.",
     ]
     cifar = summaries["cifar10"]
     labels = {c: cifar["cuts"][c]["name"].replace("выход (LayerNorm)", "LayerNorm") for c in CUTS}
@@ -135,22 +138,22 @@ def render_tables(summaries, scales):
             doc.append(markdown_row(display(*row)))
         files[filename] = buf.getvalue()
 
-    def model_line(kind, state, lo, hi, maximum, outside, count, auc):
+    def model_line(kind, state, lo, hi, maximum, outside, count, auc, low, high):
+        shares = number(low, 3) if low == high else f"{number(low, 3)}–{number(high, 3)}"
         return [MODELS[kind], STATES[state], f"{number(lo, 5)}–{number(hi, 5)}",
-                number(maximum, 5), f"{outside} из {count}", number(auc, 4)]
+                number(maximum, 5), f"{outside} из {count}", shares, number(auc, 4)]
 
     add(2, "Модуляторы на синтетических клипах CIFAR-10",
         "Для каждого запуска усредняли δ по 200 проверочным клипам. Показаны диапазон этих "
         "средних, максимум по всем клипам и запускам и средняя AUC обученных моделей. "
         "**Выход за границу** засчитывается один раз за запуск, если хотя бы на одном "
         "клипе δ ≥ B. Знаменатель равен числу сочетаний среза и инициализации. "
-        "В архиве подсчитывали долю клипов внутри полосы шириной 0,72135 бита. "
-        "Для новой границы эти доли по сводкам в общем случае не восстанавливаются. "
-        "Например, 18 выходов из 18 у обученной RNN с ReLU означают, что в каждом запуске "
-        "хотя бы один клип вышел за пределы полосы.",
+        "Столбец «Доля внутри» показывает минимум и максимум доли клипов с 0 ≤ δ < B по запускам. "
+        "У обученной RNN с ReLU в каждом из 18 запусков нашелся хотя бы один клип с δ ≥ B. "
+        "При этом в одном из запусков внутри интервала остались 146 из 200 клипов.",
         ["kind", "state", "delta_mean_min", "delta_mean_max", "delta_max",
-         "runs_outside", "runs_total", "auc_mean"],
-        ["Модулятор", "Веса", "Диапазон средних δ", "Максимум δ", "Запуски с δ ≥ B", "AUC"],
+         "runs_outside", "runs_total", "auc_mean", "share_inside_min", "share_inside_max"],
+        ["Модулятор", "Веса", "Диапазон средних δ", "Максимум δ", "Запуски с δ ≥ B", "Доля внутри", "AUC"],
         model_rows(cifar), model_line)
 
     add(3, "Срезы кодировщиков и LSTM на CIFAR-10",
@@ -195,3 +198,22 @@ def render_tables(summaries, scales):
 
     files["README.md"] = "\n".join(doc) + "\n"
     return files
+
+
+def figure_coordinates(info, scale):
+    """Compute x before rounding the encoder entropies for display."""
+    buf = io.StringIO()
+    writer = csv.writer(buf, lineterminator="\n")
+    writer.writerow(["source", "series", "case", "T", "d", "H_E", "x", "UG"])
+    limit = math.log2(info["T"] * info["d"])
+    for cut, he, _, _, _, ug, _ in cut_rows(info):
+        series = "MobileNetV2" if cut.startswith("mnv2") else "ViT-B/16"
+        writer.writerow(["cifar10", series, cut, info["T"], info["d"],
+                         csv_value(he), csv_value(he - limit), csv_value(ug)])
+    other = io.StringIO()
+    writer = csv.writer(other, lineterminator="\n")
+    writer.writerow(["cut", "c", "UG"])
+    for cut in CIFAR_CUTS:
+        for c in SCALES:
+            writer.writerow([cut, c, csv_value(scale[cut, c].ug)])
+    return {"figure_2.csv": buf.getvalue(), "figure_3.csv": other.getvalue()}

@@ -1,1 +1,4 @@
 * -text
+results/**/*.csv whitespace=cr-at-eol
+# Keep the raw PyTorch report byte-for-byte, including its final space.
+environment/torch-config.txt whitespace=-blank-at-eol
